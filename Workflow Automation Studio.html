@@ -1,0 +1,1829 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workflow Automation Studio — Visual AI Builder</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            canvas: '#0b0f19',
+            surface: '#111827',
+            panel: '#151c2c',
+            borderDark: '#1f2937',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #0b0f19;
+      color: #f3f4f6;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    input, textarea, select, pre, code {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    /* Latar belakang dot-grid ala n8n */
+    .dot-grid {
+      background-color: #0b0f19;
+      background-image: radial-gradient(#263147 1.25px, transparent 1.25px);
+      background-size: 24px 24px;
+    }
+    /* Scrollbar kustom tipis */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Animasi garis berjalan saat eksekusi */
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .edge-active {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 0.6s linear infinite;
+    }
+    .node-card {
+      transition: box-shadow 0.18s ease, border-color 0.18s ease, transform 0.08s ease;
+    }
+    .node-running {
+      box-shadow: 0 0 0 2px #3b82f6, 0 0 20px rgba(59, 130, 246, 0.45);
+      border-color: #60a5fa !important;
+    }
+    .node-success {
+      box-shadow: 0 0 0 2px #10b981, 0 0 16px rgba(16, 185, 129, 0.35);
+      border-color: #34d399 !important;
+    }
+    .node-stopped {
+      box-shadow: 0 0 0 2px #f59e0b, 0 0 14px rgba(245, 158, 11, 0.3);
+      border-color: #fbbf24 !important;
+    }
+    .node-error {
+      box-shadow: 0 0 0 2px #ef4444, 0 0 16px rgba(239, 68, 68, 0.4);
+      border-color: #f87171 !important;
+    }
+    .port-dot {
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .port-dot:hover {
+      transform: scale(1.35);
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col font-sans text-sm antialiased">
+
+  <!-- ===================================================================== -->
+  <!-- HEADER NAVIGASI UTAMA                                                 -->
+  <!-- ===================================================================== -->
+  <header class="h-14 bg-surface border-b border-slate-800 px-3 sm:px-4 flex items-center justify-between gap-2 z-30 shrink-0">
+    <!-- Kiri: Logo & Nama Workflow -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button id="btn-toggle-palette" class="lg:hidden p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300" title="Buka Palet Node">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-orange-500 flex items-center justify-center shadow-lg shrink-0">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+        </svg>
+      </div>
+      <div class="truncate">
+        <div class="flex items-center gap-2">
+          <h1 class="font-bold text-slate-100 text-sm sm:text-base tracking-tight truncate">Workflow Studio</h1>
+          <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">AI n8n Builder</span>
+        </div>
+        <p id="workflow-subtitle" class="text-[11px] text-slate-400 truncate hidden sm:block">Ekstraktor Faktur AI • Tersimpan otomatis</p>
+      </div>
+    </div>
+
+    <!-- Tengah: Template 1-Klik -->
+    <div class="hidden xl:flex items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+      <span class="text-[11px] text-slate-400 px-2 font-medium">Template:</span>
+      <button onclick="loadTemplate('invoice')" id="tpl-btn-invoice" class="tpl-btn px-2.5 py-1 rounded-lg text-xs font-medium transition bg-indigo-600 text-white">Ekstraktor Faktur AI</button>
+      <button onclick="loadTemplate('repurpose')" id="tpl-btn-repurpose" class="tpl-btn px-2.5 py-1 rounded-lg text-xs font-medium transition text-slate-300 hover:bg-slate-800">AI Content Repurposing</button>
+      <button onclick="loadTemplate('b2b')" id="tpl-btn-b2b" class="tpl-btn px-2.5 py-1 rounded-lg text-xs font-medium transition text-slate-300 hover:bg-slate-800">Riset Prospek B2B</button>
+    </div>
+
+    <!-- Dropdown Template untuk layar kecil/menengah -->
+    <div class="xl:hidden flex items-center">
+      <select id="mobile-template-select" onchange="loadTemplate(this.value)" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-indigo-500">
+        <option value="invoice">Template: Ekstraktor Faktur AI</option>
+        <option value="repurpose">Template: AI Content Repurposing</option>
+        <option value="b2b">Template: Riset Prospek B2B</option>
+      </select>
+    </div>
+
+    <!-- Kanan: Aksi Utama -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button onclick="openImportModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition" title="Impor JSON Workflow">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        <span class="hidden md:inline">Impor</span>
+      </button>
+      <button onclick="openExportModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition" title="Ekspor JSON Kompatibel n8n">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        <span class="hidden md:inline">Ekspor JSON</span>
+      </button>
+      <button id="btn-run-workflow" onclick="runWorkflow()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-emerald-900/40 transition">
+        <svg id="run-icon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <span>Jalankan Workflow</span>
+      </button>
+      <button id="btn-toggle-config" class="lg:hidden p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300" title="Panel Konfigurasi">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- AREA KERJA UTAMA (3 KOLOM + PANEL LOG BAWAH)                          -->
+  <!-- ===================================================================== -->
+  <div class="flex-1 flex min-h-0 relative overflow-hidden">
+
+    <!-- PANEL KIRI: PALET NODE TERKATEGORI -->
+    <aside id="left-palette" class="fixed lg:static inset-y-14 left-0 w-64 bg-panel border-r border-slate-800 flex flex-col z-20 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 shrink-0">
+      <div class="p-3 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Palet Node</h2>
+          <p class="text-[11px] text-slate-500 mt-0.5">Klik untuk tambah ke kanvas</p>
+        </div>
+        <button onclick="toggleMobilePanel('left')" class="lg:hidden p-1 text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div id="palette-container" class="flex-1 overflow-y-auto p-3 space-y-4">
+        <!-- Diisi otomatis oleh JavaScript -->
+      </div>
+      <div class="p-3 border-t border-slate-800 bg-slate-900/60 text-[11px] text-slate-400">
+        <div class="flex items-center gap-1.5 text-slate-300 font-medium mb-1">
+          <span>💡 Tips Cepat</span>
+        </div>
+        Tarik titik kanan (Output) ke titik kiri (Input) node lain untuk menghubungkan. Klik garis untuk memutus.
+      </div>
+    </aside>
+
+    <!-- KOLOM TENGAH: KANVAS VISUAL + PANEL LOG BAWAH -->
+    <main class="flex-1 flex flex-col min-w-0 relative">
+
+      <!-- KANVAS DRAG & DROP -->
+      <div id="canvas-wrapper" class="flex-1 relative overflow-hidden dot-grid cursor-grab active:cursor-grabbing">
+        <!-- Toolbar Mengambang Kanvas -->
+        <div class="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1.5 bg-surface/90 backdrop-blur border border-slate-800 p-1.5 rounded-xl shadow-lg">
+          <button onclick="autoLayout()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1 transition" title="Susun Otomatis">
+            <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"/></svg>
+            <span>Auto-Layout</span>
+          </button>
+          <div class="w-px h-4 bg-slate-700"></div>
+          <button onclick="zoomCanvas(-0.1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center" title="Perkecil">−</button>
+          <span id="zoom-label" class="text-[11px] font-mono text-slate-300 w-10 text-center">100%</span>
+          <button onclick="zoomCanvas(0.1)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center" title="Perbesar">+</button>
+          <button onclick="resetView()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium" title="Reset Zoom & Posisi">Reset</button>
+          <div class="w-px h-4 bg-slate-700"></div>
+          <button onclick="clearCanvasPrompt()" class="px-2 py-1 rounded-lg hover:bg-red-500/20 text-red-400 text-[11px] font-medium transition" title="Kosongkan Kanvas">Bersihkan</button>
+        </div>
+
+        <!-- Indikator Mode Koneksi -->
+        <div id="connect-hint" class="hidden absolute top-3 right-3 z-10 px-3 py-1.5 rounded-xl bg-indigo-600/90 text-white text-xs font-medium shadow-lg animate-pulse">
+          Lepaskan di titik Input (kiri) node tujuan...
+        </div>
+
+        <!-- Viewport Transformasi (Pan & Zoom) -->
+        <div id="canvas-viewport" class="absolute inset-0 origin-top-left">
+          <!-- Layer SVG untuk Garis Kurva Bezier -->
+          <svg id="edges-svg" class="absolute inset-0 w-full h-full overflow-visible pointer-events-none">
+            <defs>
+              <marker id="arrow-default" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+              </marker>
+              <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+              </marker>
+            </defs>
+            <g id="edges-layer"></g>
+            <path id="temp-edge" class="hidden" fill="none" stroke="#818cf8" stroke-width="2.5" stroke-dasharray="6 4"/>
+          </svg>
+
+          <!-- Layer Node HTML -->
+          <div id="nodes-layer" class="absolute inset-0"></div>
+        </div>
+      </div>
+
+      <!-- PANEL BAWAH: LOG EKSEKUSI & PRATINJAU OUTPUT -->
+      <section id="bottom-drawer" class="h-56 bg-surface border-t border-slate-800 flex flex-col shrink-0 transition-all duration-200">
+        <div class="h-9 px-3 border-b border-slate-800 flex items-center justify-between bg-slate-900/80 shrink-0">
+          <div class="flex items-center gap-2">
+            <button onclick="switchBottomTab('logs')" id="tab-btn-logs" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-800 text-indigo-300">
+              Log Eksekusi
+            </button>
+            <button onclick="switchBottomTab('table')" id="tab-btn-table" class="px-2.5 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200">
+              Pratinjau Tabel (Google Sheets)
+            </button>
+            <span id="exec-status-badge" class="hidden ml-2 px-2 py-0.5 rounded-full text-[10px] font-semibold"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="clearLogs()" class="text-[11px] text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded">Hapus Log</button>
+            <button onclick="toggleBottomDrawer()" id="btn-collapse-bottom" class="text-slate-400 hover:text-white p-1 rounded" title="Perkecil/Perbesar Panel">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Konten Tab Log -->
+        <div id="bottom-tab-logs" class="flex-1 overflow-y-auto p-3 font-mono text-xs space-y-1.5 bg-canvas/60">
+          <div class="text-slate-500">Siap dijalankan. Klik tombol <span class="text-emerald-400 font-semibold">"Jalankan Workflow"</span> di pojok kanan atas untuk menguji alur kerja.</div>
+        </div>
+
+        <!-- Konten Tab Pratinjau Tabel -->
+        <div id="bottom-tab-table" class="hidden flex-1 overflow-auto p-3 bg-canvas/60">
+          <div id="sheets-preview-container" class="text-xs text-slate-500">
+            Belum ada data output. Jalankan workflow hingga mencapai node akhir untuk melihat pratinjau baris Google Sheets di sini.
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- PANEL KANAN: KONFIGURASI NODE -->
+    <aside id="right-config" class="fixed lg:static inset-y-14 right-0 w-80 bg-panel border-l border-slate-800 flex flex-col z-20 transform translate-x-full lg:translate-x-0 transition-transform duration-200 shrink-0">
+      <div class="p-3 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Konfigurasi Node</h2>
+          <p id="config-node-type" class="text-[11px] text-slate-500 mt-0.5">Pilih node di kanvas</p>
+        </div>
+        <button onclick="toggleMobilePanel('right')" class="lg:hidden p-1 text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div id="config-body" class="flex-1 overflow-y-auto p-4 space-y-4">
+        <div class="h-full flex flex-col items-center justify-center text-center text-slate-500 px-4">
+          <svg class="w-10 h-10 mb-3 text-slate-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.042 21.672L13.684 16.6m0 0l-2.51 2.225.569-9.47 5.227 7.917-3.286-.672zM12 2.25V4.5m5.834.166l-1.591 1.591M20.25 10.5H18M7.757 14.743l-1.59 1.59M6 10.5H3.75m4.007-4.243l-1.59-1.59"/></svg>
+          <p class="text-xs">Klik salah satu node di kanvas untuk mengubah nama, prompt Gemini AI, kondisi IF, atau data uji.</p>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL EKSPOR & IMPOR JSON                                             -->
+  <!-- ===================================================================== -->
+  <div id="json-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-surface border border-slate-700 rounded-2xl w-full max-w-2xl flex flex-col max-h-[85vh] shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 id="modal-title" class="font-bold text-slate-100 text-sm">Ekspor JSON Workflow (Kompatibel n8n)</h3>
+          <p id="modal-desc" class="text-xs text-slate-400 mt-0.5">Struktur nodes & connections siap tempel ke n8n atau simpan sebagai aset digital.</p>
+        </div>
+        <button onclick="closeJsonModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+      </div>
+      <div class="p-4 flex-1 overflow-hidden flex flex-col">
+        <textarea id="json-textarea" spellcheck="false" class="w-full h-80 bg-canvas border border-slate-700 rounded-xl p-3 font-mono text-xs text-emerald-300 focus:outline-none focus:border-indigo-500 resize-none"></textarea>
+      </div>
+      <div id="modal-actions" class="px-5 py-3 border-t border-slate-800 bg-slate-900/60 flex items-center justify-end gap-2">
+        <!-- Tombol diisi dinamis -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL KONFIRMASI BERSIHKAN KANVAS (Pengganti confirm())               -->
+  <!-- ===================================================================== -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-surface border border-slate-700 rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+      <h3 class="font-bold text-slate-100 text-sm mb-1.5">Bersihkan Kanvas?</h3>
+      <p class="text-xs text-slate-400 mb-4">Semua node dan koneksi saat ini akan dihapus. Kamu tetap bisa memuat ulang template kapan saja.</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeConfirmModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium">Batal</button>
+        <button onclick="confirmClearCanvas()" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold">Ya, Bersihkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFIKASI -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-xs font-medium shadow-xl transform translate-y-20 opacity-0 transition-all duration-200 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- LOGIKA APLIKASI JAVASCRIPT                                            -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. DEFINISI KATALOG NODE (PALET KIRI)
+    // =========================================================================
+    const NODE_CATALOG = [
+      // TRIGGER
+      {
+        type: 'gmailTrigger',
+        n8nType: 'n8n-nodes-base.gmailTrigger',
+        category: 'Trigger',
+        label: 'Gmail Masuk',
+        desc: 'Pantau email & lampiran',
+        color: 'amber',
+        icon: '📧',
+        hasInput: false,
+        hasOutput: true,
+        defaultConfig: {
+          filterQuery: 'has:attachment',
+          testData: 'INVOICE #INV-2026-089\nVendor: CloudScale Hosting Ltd\nTanggal: 2026-12-26\nJatuh Tempo: 2027-01-10\nItem: Server VPS Pro (1 Tahun)\nSubtotal: $120.00\nPajak (10%): $12.00\nTotal: $132.00 USD'
+        }
+      },
+      {
+        type: 'formTrigger',
+        n8nType: 'n8n-nodes-base.formTrigger',
+        category: 'Trigger',
+        label: 'Form Input',
+        desc: 'Terima teks dari formulir',
+        color: 'amber',
+        icon: '📝',
+        hasInput: false,
+        hasOutput: true,
+        defaultConfig: {
+          formTitle: 'Input Materi Konten',
+          testData: 'Otomasi AI dengan n8n memungkinkan solopreneur menghemat 15 jam kerja admin per minggu. Cukup rakit sekali, jual file JSON-nya berkali-kali ke pasar global.'
+        }
+      },
+      {
+        type: 'scheduleTrigger',
+        n8nType: 'n8n-nodes-base.scheduleTrigger',
+        category: 'Trigger',
+        label: 'Jadwal (Schedule)',
+        desc: 'Jalankan berkala otomatis',
+        color: 'amber',
+        icon: '⏰',
+        hasInput: false,
+        hasOutput: true,
+        defaultConfig: {
+          interval: 'Setiap Hari 08:00 WIB',
+          testData: 'Jadwal rutin harian aktif: pengecekan data otomatis.'
+        }
+      },
+      {
+        type: 'webhookTrigger',
+        n8nType: 'n8n-nodes-base.webhook',
+        category: 'Trigger',
+        label: 'Webhook',
+        desc: 'Terima data HTTP POST',
+        color: 'amber',
+        icon: '🔗',
+        hasInput: false,
+        hasOutput: true,
+        defaultConfig: {
+          path: '/webhook/trigger-ai',
+          testData: '{"event": "order_paid", "customer": "Budi Santoso", "amount": 59, "currency": "USD"}'
+        }
+      },
+
+      // AI & LOGIKA
+      {
+        type: 'geminiAI',
+        n8nType: 'n8n-nodes-base.httpRequest',
+        category: 'AI & Logika',
+        label: 'Gemini AI',
+        desc: 'Ekstrak & proses teks AI',
+        color: 'indigo',
+        icon: '✨',
+        hasInput: true,
+        hasOutput: true,
+        defaultConfig: {
+          model: 'gemini-3-flash-preview',
+          outputFormat: 'json',
+          prompt: 'Ekstrak informasi faktur dari teks berikut ke dalam format JSON dengan kunci: is_invoice (boolean), invoice_number, vendor_name, invoice_date, currency, total_amount (angka), category.'
+        }
+      },
+      {
+        type: 'ifNode',
+        n8nType: 'n8n-nodes-base.if',
+        category: 'AI & Logika',
+        label: 'Filter / IF',
+        desc: 'Validasi kondisi logika',
+        color: 'indigo',
+        icon: '🔀',
+        hasInput: true,
+        hasOutput: true,
+        defaultConfig: {
+          field: 'is_invoice',
+          operator: 'equals',
+          value: 'true'
+        }
+      },
+      {
+        type: 'codeNode',
+        n8nType: 'n8n-nodes-base.code',
+        category: 'AI & Logika',
+        label: 'Kode JavaScript',
+        desc: 'Filter & olah data kustom',
+        color: 'indigo',
+        icon: '💻',
+        hasInput: true,
+        hasOutput: true,
+        defaultConfig: {
+          code: '// Filter & bersihkan teks input\nreturn { ...input, cleaned: true, processedAt: new Date().toISOString().split("T")[0] };'
+        }
+      },
+      {
+        type: 'setNode',
+        n8nType: 'n8n-nodes-base.set',
+        category: 'AI & Logika',
+        label: 'Format Data',
+        desc: 'Rapikan struktur kolom',
+        color: 'indigo',
+        icon: '🗂️',
+        hasInput: true,
+        hasOutput: true,
+        defaultConfig: {
+          fields: 'Tanggal, Judul, Status, Hasil_AI'
+        }
+      },
+
+      // APLIKASI & OUTPUT
+      {
+        type: 'googleSheets',
+        n8nType: 'n8n-nodes-base.googleSheets',
+        category: 'Aplikasi & Output',
+        label: 'Google Sheets',
+        desc: 'Simpan / baca baris tabel',
+        color: 'emerald',
+        icon: '📊',
+        hasInput: true,
+        hasOutput: true,
+        defaultConfig: {
+          sheetName: 'Invoices',
+          operation: 'append',
+          columns: 'invoice_date, invoice_number, vendor_name, category, currency, total_amount',
+          testData: 'Website: https://acmesaas.io | CEO: Sarah Chen | Fokus: Otomasi HR untuk startup remote'
+        }
+      },
+      {
+        type: 'sendGmail',
+        n8nType: 'n8n-nodes-base.gmail',
+        category: 'Aplikasi & Output',
+        label: 'Kirim Gmail',
+        desc: 'Buat draft / kirim email',
+        color: 'emerald',
+        icon: '✉️',
+        hasInput: true,
+        hasOutput: true,
+        defaultConfig: {
+          mode: 'Create Draft',
+          recipient: 'prospek@perusahaan.com',
+          subject: 'Ide cepat untuk efisiensi tim Anda'
+        }
+      },
+      {
+        type: 'googleDrive',
+        n8nType: 'n8n-nodes-base.googleDrive',
+        category: 'Aplikasi & Output',
+        label: 'Google Drive',
+        desc: 'Arsipkan file otomatis',
+        color: 'emerald',
+        icon: '📁',
+        hasInput: true,
+        hasOutput: true,
+        defaultConfig: {
+          folderName: '/Arsip-Faktur-2026'
+        }
+      },
+      {
+        type: 'notifyNode',
+        n8nType: 'n8n-nodes-base.slack',
+        category: 'Aplikasi & Output',
+        label: 'Notifikasi WA/Slack',
+        desc: 'Kirim ringkasan instan',
+        color: 'emerald',
+        icon: '🔔',
+        hasInput: true,
+        hasOutput: false,
+        defaultConfig: {
+          channel: '#keuangan-otomatis',
+          messageTemplate: 'Faktur baru berhasil dicatat!'
+        }
+      }
+    ];
+
+    const COLOR_STYLES = {
+      amber: {
+        badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        border: 'border-amber-500/40',
+        accent: 'bg-amber-500',
+        iconBg: 'bg-amber-500/20 text-amber-300'
+      },
+      indigo: {
+        badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+        border: 'border-indigo-500/40',
+        accent: 'bg-indigo-500',
+        iconBg: 'bg-indigo-500/20 text-indigo-300'
+      },
+      emerald: {
+        badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        border: 'border-emerald-500/40',
+        accent: 'bg-emerald-500',
+        iconBg: 'bg-emerald-500/20 text-emerald-300'
+      }
+    };
+
+    // =========================================================================
+    // 2. TEMPLATE WORKFLOW SIAP PAKAI
+    // =========================================================================
+    const TEMPLATES = {
+      invoice: {
+        name: 'Ekstraktor Faktur AI',
+        nodes: [
+          {
+            id: 'n1', type: 'gmailTrigger', name: 'Gmail Masuk', x: 60, y: 150,
+            config: {
+              filterQuery: 'has:attachment',
+              testData: 'INVOICE #INV-2026-089\nVendor: CloudScale Hosting Ltd\nTanggal: 2026-12-26\nJatuh Tempo: 2027-01-10\nItem: Server VPS Pro (1 Tahun)\nSubtotal: $120.00\nPajak (10%): $12.00\nTotal: $132.00 USD'
+            }
+          },
+          {
+            id: 'n2', type: 'codeNode', name: 'Filter Lampiran', x: 320, y: 150,
+            config: {
+              code: '// Hanya loloskan lampiran PDF/Gambar\nreturn { ...input, fileType: "application/pdf", isValidAttachment: true };'
+            }
+          },
+          {
+            id: 'n3', type: 'geminiAI', name: 'Gemini AI (Ekstrak Faktur)', x: 580, y: 150,
+            config: {
+              model: 'gemini-3-flash-preview',
+              outputFormat: 'json',
+              prompt: 'Kamu adalah asisten pembukuan. Baca teks faktur berikut dan kembalikan JSON murni dengan kunci: is_invoice (boolean), invoice_date (YYYY-MM-DD), invoice_number (string), vendor_name (string), category (Software & SaaS / Utilities / Office / Other), currency (3 huruf), total_amount (angka).'
+            }
+          },
+          {
+            id: 'n4', type: 'ifNode', name: 'Validasi IF', x: 840, y: 150,
+            config: { field: 'is_invoice', operator: 'equals', value: 'true' }
+          },
+          {
+            id: 'n5', type: 'googleSheets', name: 'Google Sheets', x: 1100, y: 150,
+            config: {
+              sheetName: 'Invoices',
+              operation: 'append',
+              columns: 'invoice_date, invoice_number, vendor_name, category, currency, total_amount'
+            }
+          }
+        ],
+        edges: [
+          { id: 'e1', from: 'n1', to: 'n2' },
+          { id: 'e2', from: 'n2', to: 'n3' },
+          { id: 'e3', from: 'n3', to: 'n4' },
+          { id: 'e4', from: 'n4', to: 'n5' }
+        ]
+      },
+      repurpose: {
+        name: 'AI Content Repurposing',
+        nodes: [
+          {
+            id: 'r1', type: 'formTrigger', name: 'Form Input', x: 80, y: 150,
+            config: {
+              formTitle: 'Input Artikel / Catatan',
+              testData: 'Banyak pemilik bisnis kecil membuang 5 jam seminggu hanya untuk memindahkan data faktur dari Gmail ke Excel. Dengan n8n + Gemini AI, seluruh proses itu berjalan otomatis dalam 5 detik.'
+            }
+          },
+          {
+            id: 'r2', type: 'geminiAI', name: 'Gemini AI (Konten Multi-Platform)', x: 370, y: 150,
+            config: {
+              model: 'gemini-3-flash-preview',
+              outputFormat: 'json',
+              prompt: 'Ubah catatan mentah berikut menjadi JSON murni dengan 3 kunci: linkedin_post (ringkas & profesional), x_thread (1 tweet pembuka tajam), video_hook (kalimat hook 10 detik untuk Reels/TikTok).'
+            }
+          },
+          {
+            id: 'r3', type: 'setNode', name: 'Format Data', x: 670, y: 150,
+            config: { fields: 'linkedin_post, x_thread, video_hook, status' }
+          },
+          {
+            id: 'r4', type: 'googleSheets', name: 'Google Sheets', x: 960, y: 150,
+            config: {
+              sheetName: 'Content_Calendar',
+              operation: 'append',
+              columns: 'linkedin_post, x_thread, video_hook, status'
+            }
+          }
+        ],
+        edges: [
+          { id: 're1', from: 'r1', to: 'r2' },
+          { id: 're2', from: 'r2', to: 'r3' },
+          { id: 're3', from: 'r3', to: 'r4' }
+        ]
+      },
+      b2b: {
+        name: 'Riset Prospek B2B',
+        nodes: [
+          {
+            id: 'b1', type: 'googleSheets', name: 'Google Sheets (Daftar Prospek)', x: 80, y: 150,
+            config: {
+              sheetName: 'Leads_B2B',
+              operation: 'read',
+              columns: 'company, website, contact_email',
+              testData: 'Perusahaan: NovaLogix SaaS | Website: novalogix.io | Kontak: alex@novalogix.io | Catatan: Baru saja merilis fitur analitik gudang untuk e-commerce.'
+            }
+          },
+          {
+            id: 'b2', type: 'codeNode', name: 'Ambil Data Web', x: 370, y: 150,
+            config: {
+              code: '// Simulasi scraping ringkasan halaman depan prospek\nreturn { ...input, webSummary: "SaaS analitik gudang e-commerce yang sedang ekspansi." };'
+            }
+          },
+          {
+            id: 'b3', type: 'geminiAI', name: 'Gemini AI (Tulis Icebreaker)', x: 660, y: 150,
+            config: {
+              model: 'gemini-3-flash-preview',
+              outputFormat: 'json',
+              prompt: 'Berdasarkan data prospek B2B berikut, kembalikan JSON murni dengan kunci: company, subject_line, icebreaker_email (2 kalimat pembuka personal & natural dalam Bahasa Indonesia).'
+            }
+          },
+          {
+            id: 'b4', type: 'sendGmail', name: 'Kirim Gmail (Draft)', x: 960, y: 150,
+            config: {
+              mode: 'Create Draft',
+              recipient: 'alex@novalogix.io',
+              subject: 'Kolaborasi otomasi untuk NovaLogix'
+            }
+          }
+        ],
+        edges: [
+          { id: 'be1', from: 'b1', to: 'b2' },
+          { id: 'be2', from: 'b2', to: 'b3' },
+          { id: 'be3', from: 'b3', to: 'b4' }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 3. STATE APLIKASI
+    // =========================================================================
+    const STORAGE_KEY = 'workflow_automation_studio_v1';
+    let state = {
+      workflowName: 'Ekstraktor Faktur AI',
+      activeTemplate: 'invoice',
+      nodes: [],
+      edges: [],
+      selectedNodeId: null,
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      isRunning: false,
+      nodeStatuses: {}, // { [nodeId]: 'idle' | 'running' | 'success' | 'stopped' | 'error' }
+      activeEdges: new Set(),
+      tableRows: []
+    };
+
+    // State interaksi drag & koneksi
+    let dragNodeState = null;
+    let panState = null;
+    let connectState = null;
+
+    // Elemen DOM
+    const canvasWrapper = document.getElementById('canvas-wrapper');
+    const canvasViewport = document.getElementById('canvas-viewport');
+    const nodesLayer = document.getElementById('nodes-layer');
+    const edgesLayer = document.getElementById('edges-layer');
+    const tempEdge = document.getElementById('temp-edge');
+    const connectHint = document.getElementById('connect-hint');
+
+    // =========================================================================
+    // 4. INISIALISASI & LOCALSTORAGE
+    // =========================================================================
+    function init() {
+      renderPalette();
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed.nodes) && parsed.nodes.length > 0) {
+            state.workflowName = parsed.workflowName || 'Workflow Kustom';
+            state.activeTemplate = parsed.activeTemplate || '';
+            state.nodes = parsed.nodes;
+            state.edges = parsed.edges || [];
+            updateHeaderInfo();
+            renderAll();
+            setupCanvasEvents();
+            return;
+          }
+        } catch (e) {
+          console.warn('Gagal memuat localStorage, memuat template default.');
+        }
+      }
+      loadTemplate('invoice', false);
+      setupCanvasEvents();
+    }
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          workflowName: state.workflowName,
+          activeTemplate: state.activeTemplate,
+          nodes: state.nodes,
+          edges: state.edges
+        }));
+      } catch (e) {
+        console.warn('Gagal menyimpan ke localStorage:', e);
+      }
+    }
+
+    function updateHeaderInfo() {
+      document.getElementById('workflow-subtitle').textContent = `${state.workflowName} • Tersimpan otomatis`;
+      document.querySelectorAll('.tpl-btn').forEach(btn => {
+        btn.className = 'tpl-btn px-2.5 py-1 rounded-lg text-xs font-medium transition text-slate-300 hover:bg-slate-800';
+      });
+      if (state.activeTemplate) {
+        const activeBtn = document.getElementById(`tpl-btn-${state.activeTemplate}`);
+        if (activeBtn) {
+          activeBtn.className = 'tpl-btn px-2.5 py-1 rounded-lg text-xs font-medium transition bg-indigo-600 text-white';
+        }
+        const mobileSelect = document.getElementById('mobile-template-select');
+        if (mobileSelect) mobileSelect.value = state.activeTemplate;
+      }
+    }
+
+    // =========================================================================
+    // 5. RENDER PALET NODE (PANEL KIRI)
+    // =========================================================================
+    function renderPalette() {
+      const container = document.getElementById('palette-container');
+      const categories = ['Trigger', 'AI & Logika', 'Aplikasi & Output'];
+      container.innerHTML = '';
+
+      categories.forEach(cat => {
+        const items = NODE_CATALOG.filter(n => n.category === cat);
+        const section = document.createElement('div');
+        section.innerHTML = `<div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 px-1">${cat}</div>`;
+        const list = document.createElement('div');
+        list.className = 'space-y-1.5';
+
+        items.forEach(item => {
+          const style = COLOR_STYLES[item.color];
+          const btn = document.createElement('button');
+          btn.className = 'w-full text-left p-2 rounded-xl bg-slate-900/70 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 flex items-center gap-2.5 transition group';
+          btn.innerHTML = `
+            <div class="w-8 h-8 rounded-lg ${style.iconBg} flex items-center justify-center text-base shrink-0">${item.icon}</div>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-semibold text-slate-200 group-hover:text-white truncate">${item.label}</div>
+              <div class="text-[10px] text-slate-400 truncate">${item.desc}</div>
+            </div>
+            <span class="text-slate-600 group-hover:text-indigo-400 text-sm font-bold">+</span>
+          `;
+          btn.onclick = () => addNodeFromPalette(item.type);
+          list.appendChild(btn);
+        });
+
+        section.appendChild(list);
+        container.appendChild(section);
+      });
+    }
+
+    function addNodeFromPalette(type) {
+      const meta = NODE_CATALOG.find(n => n.type === type);
+      if (!meta) return;
+
+      const id = 'node_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      // Posisikan di area tengah kanvas yang terlihat
+      const rect = canvasWrapper.getBoundingClientRect();
+      const centerX = ((rect.width / 2) - state.panX) / state.zoom - 100 + (Math.random() * 60 - 30);
+      const centerY = ((rect.height / 2) - state.panY) / state.zoom - 40 + (Math.random() * 60 - 30);
+
+      const newNode = {
+        id,
+        type: meta.type,
+        name: meta.label,
+        x: Math.round(Math.max(20, centerX)),
+        y: Math.round(Math.max(20, centerY)),
+        config: JSON.parse(JSON.stringify(meta.defaultConfig))
+      };
+
+      state.nodes.push(newNode);
+      state.selectedNodeId = id;
+      saveToStorage();
+      renderAll();
+      showToast(`Node "${meta.label}" ditambahkan`);
+      if (window.innerWidth < 1024) toggleMobilePanel('left', false);
+    }
+
+    // =========================================================================
+    // 6. MUAT TEMPLATE 1-KLIK
+    // =========================================================================
+    function loadTemplate(key, notify = true) {
+      const tpl = TEMPLATES[key];
+      if (!tpl) return;
+      state.workflowName = tpl.name;
+      state.activeTemplate = key;
+      state.nodes = JSON.parse(JSON.stringify(tpl.nodes));
+      state.edges = JSON.parse(JSON.stringify(tpl.edges));
+      state.selectedNodeId = state.nodes[0]?.id || null;
+      state.nodeStatuses = {};
+      state.activeEdges.clear();
+      state.tableRows = [];
+      resetView(false);
+      updateHeaderInfo();
+      saveToStorage();
+      renderAll();
+      renderTablePreview();
+      if (notify) showToast(`Template "${tpl.name}" dimuat`);
+    }
+
+    // =========================================================================
+    // 7. RENDER KANVAS (NODE & GARIS KURVA BEZIER)
+    // =========================================================================
+    function renderAll() {
+      applyViewportTransform();
+      renderNodes();
+      renderEdges();
+      renderConfigPanel();
+    }
+
+    function applyViewportTransform() {
+      canvasViewport.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+      document.getElementById('zoom-label').textContent = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    function renderNodes() {
+      nodesLayer.innerHTML = '';
+      state.nodes.forEach(node => {
+        const meta = NODE_CATALOG.find(n => n.type === node.type) || NODE_CATALOG[0];
+        const style = COLOR_STYLES[meta.color];
+        const isSelected = state.selectedNodeId === node.id;
+        const status = state.nodeStatuses[node.id] || 'idle';
+
+        let statusClass = '';
+        let statusBadge = '';
+        if (status === 'running') {
+          statusClass = 'node-running';
+          statusBadge = '<span class="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>';
+        } else if (status === 'success') {
+          statusClass = 'node-success';
+          statusBadge = '<span class="text-emerald-400 text-xs font-bold">✓</span>';
+        } else if (status === 'stopped') {
+          statusClass = 'node-stopped';
+          statusBadge = '<span class="text-amber-400 text-[10px] font-bold">STOP</span>';
+        } else if (status === 'error') {
+          statusClass = 'node-error';
+          statusBadge = '<span class="text-red-400 text-xs font-bold">!</span>';
+        }
+
+        const el = document.createElement('div');
+        el.dataset.nodeId = node.id;
+        el.style.left = `${node.x}px`;
+        el.style.top = `${node.y}px`;
+        el.className = `node-card absolute w-52 rounded-2xl bg-surface border ${isSelected ? 'border-indigo-400 ring-2 ring-indigo-500/30' : 'border-slate-700/80 hover:border-slate-600'} shadow-xl cursor-move ${statusClass}`;
+
+        // Ringkasan singkat parameter di kartu
+        let subInfo = meta.desc;
+        if (node.type === 'geminiAI') subInfo = 'Model: Gemini Flash';
+        else if (node.type === 'ifNode') subInfo = `Jika ${node.config.field} = ${node.config.value}`;
+        else if (node.type === 'googleSheets') subInfo = `Tab: ${node.config.sheetName || 'Sheet1'}`;
+
+        el.innerHTML = `
+          <div class="h-1.5 w-full rounded-t-2xl ${style.accent} opacity-80"></div>
+          <div class="p-3 flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl ${style.iconBg} flex items-center justify-center text-lg shrink-0">${meta.icon}</div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-1">
+                <div class="text-xs font-bold text-slate-100 truncate">${escapeHtml(node.name)}</div>
+                ${statusBadge}
+              </div>
+              <div class="text-[10px] text-slate-400 truncate mt-0.5">${escapeHtml(subInfo)}</div>
+            </div>
+          </div>
+        `;
+
+        // Port Input (Kiri)
+        if (meta.hasInput) {
+          const inPort = document.createElement('div');
+          inPort.className = 'port-dot absolute -left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-900 border-2 border-slate-500 hover:border-indigo-400 flex items-center justify-center cursor-crosshair z-10';
+          inPort.title = 'Titik Input';
+          inPort.dataset.portType = 'input';
+          inPort.dataset.nodeId = node.id;
+          inPort.innerHTML = '<div class="w-1.5 h-1.5 rounded-full bg-slate-400"></div>';
+          el.appendChild(inPort);
+        }
+
+        // Port Output (Kanan)
+        if (meta.hasOutput) {
+          const outPort = document.createElement('div');
+          outPort.className = 'port-dot absolute -right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-900 border-2 border-indigo-400 hover:bg-indigo-500 flex items-center justify-center cursor-crosshair z-10';
+          outPort.title = 'Tarik untuk menghubungkan ke node lain';
+          outPort.dataset.portType = 'output';
+          outPort.dataset.nodeId = node.id;
+          outPort.innerHTML = '<div class="w-1.5 h-1.5 rounded-full bg-indigo-300"></div>';
+
+          outPort.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            startConnecting(node.id, e);
+          });
+          el.appendChild(outPort);
+        }
+
+        // Event Drag & Select Node
+        el.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('[data-port-type]')) return;
+          e.stopPropagation();
+          selectNode(node.id);
+          dragNodeState = {
+            nodeId: node.id,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            origX: node.x,
+            origY: node.y
+          };
+          el.setPointerCapture(e.pointerId);
+        });
+
+        nodesLayer.appendChild(el);
+      });
+    }
+
+    function getPortCoords(nodeId, side) {
+      const node = state.nodes.find(n => n.id === nodeId);
+      if (!node) return { x: 0, y: 0 };
+      const width = 208; // w-52
+      const height = 70; // perkiraan tinggi kartu
+      return {
+        x: side === 'output' ? node.x + width : node.x,
+        y: node.y + height / 2
+      };
+    }
+
+    function createBezierPath(x1, y1, x2, y2) {
+      const dx = Math.max(Math.abs(x2 - x1) * 0.5, 60);
+      return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+    }
+
+    function renderEdges() {
+      edgesLayer.innerHTML = '';
+      state.edges.forEach(edge => {
+        const p1 = getPortCoords(edge.from, 'output');
+        const p2 = getPortCoords(edge.to, 'input');
+        const d = createBezierPath(p1.x, p1.y, p2.x, p2.y);
+        const isActive = state.activeEdges.has(edge.id);
+
+        // Path transparan lebar agar mudah diklik untuk memutus koneksi
+        const hitPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        hitPath.setAttribute('d', d);
+        hitPath.setAttribute('fill', 'none');
+        hitPath.setAttribute('stroke', 'transparent');
+        hitPath.setAttribute('stroke-width', '14');
+        hitPath.style.pointerEvents = 'stroke';
+        hitPath.style.cursor = 'pointer';
+        hitPath.title = 'Klik untuk memutus koneksi';
+        hitPath.addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeEdge(edge.id);
+        });
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', isActive ? '#34d399' : '#475569');
+        path.setAttribute('stroke-width', isActive ? '3' : '2.2');
+        path.setAttribute('marker-end', isActive ? 'url(#arrow-active)' : 'url(#arrow-default)');
+        if (isActive) path.classList.add('edge-active');
+
+        edgesLayer.appendChild(path);
+        edgesLayer.appendChild(hitPath);
+      });
+    }
+
+    // =========================================================================
+    // 8. INTERAKSI KANVAS (DRAG, PAN, CONNECT, ZOOM, AUTO-LAYOUT)
+    // =========================================================================
+    function setupCanvasEvents() {
+      canvasWrapper.addEventListener('pointerdown', (e) => {
+        if (e.target === canvasWrapper || e.target === canvasViewport || e.target.id === 'edges-svg') {
+          panState = {
+            startX: e.clientX,
+            startY: e.clientY,
+            origPanX: state.panX,
+            origPanY: state.panY
+          };
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (dragNodeState) {
+          const node = state.nodes.find(n => n.id === dragNodeState.nodeId);
+          if (node) {
+            node.x = Math.round(dragNodeState.origX + (e.clientX - dragNodeState.startClientX) / state.zoom);
+            node.y = Math.round(dragNodeState.origY + (e.clientY - dragNodeState.startClientY) / state.zoom);
+            const el = nodesLayer.querySelector(`[data-node-id="${node.id}"]`);
+            if (el) {
+              el.style.left = `${node.x}px`;
+              el.style.top = `${node.y}px`;
+            }
+            renderEdges();
+          }
+        } else if (panState) {
+          state.panX = panState.origPanX + (e.clientX - panState.startX);
+          state.panY = panState.origPanY + (e.clientY - panState.startY);
+          applyViewportTransform();
+        } else if (connectState) {
+          const rect = canvasWrapper.getBoundingClientRect();
+          const mouseX = (e.clientX - rect.left - state.panX) / state.zoom;
+          const mouseY = (e.clientY - rect.top - state.panY) / state.zoom;
+          const p1 = getPortCoords(connectState.fromNodeId, 'output');
+          tempEdge.setAttribute('d', createBezierPath(p1.x, p1.y, mouseX, mouseY));
+        }
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (dragNodeState) {
+          dragNodeState = null;
+          saveToStorage();
+        }
+        if (panState) {
+          panState = null;
+        }
+        if (connectState) {
+          const targetEl = document.elementFromPoint(e.clientX, e.clientY);
+          const inputPort = targetEl?.closest('[data-port-type="input"]');
+          if (inputPort) {
+            const toNodeId = inputPort.dataset.nodeId;
+            addEdge(connectState.fromNodeId, toNodeId);
+          }
+          connectState = null;
+          tempEdge.classList.add('hidden');
+          connectHint.classList.add('hidden');
+        }
+      });
+
+      // Zoom dengan scroll mouse
+      canvasWrapper.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.08 : -0.08;
+        zoomCanvas(delta);
+      }, { passive: false });
+
+      // Tombol mobile drawer
+      document.getElementById('btn-toggle-palette').onclick = () => toggleMobilePanel('left');
+      document.getElementById('btn-toggle-config').onclick = () => toggleMobilePanel('right');
+    }
+
+    function startConnecting(fromNodeId, e) {
+      connectState = { fromNodeId };
+      const p1 = getPortCoords(fromNodeId, 'output');
+      tempEdge.setAttribute('d', createBezierPath(p1.x, p1.y, p1.x + 20, p1.y));
+      tempEdge.classList.remove('hidden');
+      connectHint.classList.remove('hidden');
+    }
+
+    function addEdge(from, to) {
+      if (from === to) return;
+      const exists = state.edges.some(e => e.from === from && e.to === to);
+      if (exists) return;
+      state.edges.push({ id: 'e_' + Date.now().toString(36), from, to });
+      saveToStorage();
+      renderEdges();
+      renderConfigPanel();
+      showToast('Koneksi node tersambung');
+    }
+
+    function removeEdge(edgeId) {
+      state.edges = state.edges.filter(e => e.id !== edgeId);
+      saveToStorage();
+      renderEdges();
+      renderConfigPanel();
+      showToast('Koneksi diputus');
+    }
+
+    function zoomCanvas(delta) {
+      state.zoom = Math.min(1.6, Math.max(0.5, +(state.zoom + delta).toFixed(2)));
+      applyViewportTransform();
+    }
+
+    function resetView(notify = true) {
+      state.zoom = 1;
+      state.panX = 20;
+      state.panY = 20;
+      applyViewportTransform();
+      if (notify) showToast('Zoom & posisi kanvas direset');
+    }
+
+    function autoLayout() {
+      if (state.nodes.length === 0) return;
+      // Susun node berdasarkan kedalaman topologis dari kiri ke kanan
+      const inDegree = {};
+      state.nodes.forEach(n => inDegree[n.id] = 0);
+      state.edges.forEach(e => { if (inDegree[e.to] !== undefined) inDegree[e.to]++; });
+
+      const layers = [];
+      const visited = new Set();
+      let queue = state.nodes.filter(n => inDegree[n.id] === 0).map(n => n.id);
+      if (queue.length === 0) queue = [state.nodes[0].id];
+
+      while (queue.length > 0) {
+        layers.push([...queue]);
+        queue.forEach(id => visited.add(id));
+        const next = [];
+        queue.forEach(id => {
+          state.edges.filter(e => e.from === id).forEach(e => {
+            if (!visited.has(e.to) && !next.includes(e.to)) next.push(e.to);
+          });
+        });
+        queue = next;
+      }
+
+      // Masukkan node yang tidak terhubung ke layer terakhir
+      const orphans = state.nodes.filter(n => !visited.has(n.id)).map(n => n.id);
+      if (orphans.length > 0) layers.push(orphans);
+
+      layers.forEach((layer, colIdx) => {
+        layer.forEach((nodeId, rowIdx) => {
+          const node = state.nodes.find(n => n.id === nodeId);
+          if (node) {
+            node.x = 60 + colIdx * 265;
+            node.y = 120 + rowIdx * 130;
+          }
+        });
+      });
+
+      resetView(false);
+      saveToStorage();
+      renderAll();
+      showToast('Kanvas dirapikan otomatis');
+    }
+
+    // =========================================================================
+    // 9. PANEL KONFIGURASI NODE (PANEL KANAN)
+    // =========================================================================
+    function selectNode(nodeId) {
+      state.selectedNodeId = nodeId;
+      renderNodes();
+      renderConfigPanel();
+    }
+
+    function renderConfigPanel() {
+      const body = document.getElementById('config-body');
+      const typeLabel = document.getElementById('config-node-type');
+      const node = state.nodes.find(n => n.id === state.selectedNodeId);
+
+      if (!node) {
+        typeLabel.textContent = 'Pilih node di kanvas';
+        body.innerHTML = `<div class="h-full flex flex-col items-center justify-center text-center text-slate-500 px-4">
+          <p class="text-xs">Klik salah satu node di kanvas untuk mengatur parameter, prompt AI, atau data uji.</p>
+        </div>`;
+        return;
+      }
+
+      const meta = NODE_CATALOG.find(n => n.type === node.type) || NODE_CATALOG[0];
+      typeLabel.textContent = `${meta.category} • ${meta.label}`;
+
+      let specificFields = '';
+
+      // Pengaturan spesifik berdasarkan tipe node
+      if (['gmailTrigger', 'formTrigger', 'scheduleTrigger', 'webhookTrigger'].includes(node.type)) {
+        const paramKey = node.type === 'gmailTrigger' ? 'filterQuery' : node.type === 'formTrigger' ? 'formTitle' : node.type === 'scheduleTrigger' ? 'interval' : 'path';
+        const paramLabel = node.type === 'gmailTrigger' ? 'Filter Pencarian Gmail' : node.type === 'formTrigger' ? 'Judul Formulir' : node.type === 'scheduleTrigger' ? 'Jadwal Eksekusi' : 'Endpoint Path';
+        specificFields += `
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-300 mb-1">${paramLabel}</label>
+            <input type="text" value="${escapeHtml(node.config[paramKey] || '')}" oninput="updateNodeConfig('${node.id}', '${paramKey}', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-amber-300 mb-1">Data Uji (Input Test)</label>
+            <p class="text-[10px] text-slate-400 mb-1.5">Teks ini akan diproses oleh alur kerja saat tombol Jalankan diklik.</p>
+            <textarea rows="6" oninput="updateNodeConfig('${node.id}', 'testData', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-amber-500">${escapeHtml(node.config.testData || '')}</textarea>
+          </div>
+        `;
+      } else if (node.type === 'geminiAI') {
+        specificFields += `
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-300 mb-1">Model AI</label>
+            <select onchange="updateNodeConfig('${node.id}', 'model', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+              <option value="gemini-3-flash-preview" ${node.config.model === 'gemini-3-flash-preview' ? 'selected' : ''}>Gemini 3 Flash (Cepat & JSON)</option>
+              <option value="gemini-2.5-flash" ${node.config.model === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini 2.5 Flash</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-indigo-300 mb-1">Prompt Instruksi AI</label>
+            <textarea rows="6" oninput="updateNodeConfig('${node.id}', 'prompt', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg p-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">${escapeHtml(node.config.prompt || '')}</textarea>
+          </div>
+        `;
+      } else if (node.type === 'ifNode') {
+        specificFields += `
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2.5">
+            <div class="text-[11px] font-semibold text-indigo-300">Kondisi Validasi (Lanjut jika benar)</div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">Nama Field JSON</label>
+              <input type="text" value="${escapeHtml(node.config.field || '')}" oninput="updateNodeConfig('${node.id}', 'field', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100">
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">Operator</label>
+              <select onchange="updateNodeConfig('${node.id}', 'operator', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
+                <option value="equals" ${node.config.operator === 'equals' ? 'selected' : ''}>Sama dengan (=)</option>
+                <option value="not_equals" ${node.config.operator === 'not_equals' ? 'selected' : ''}>Tidak sama dengan (!=)</option>
+                <option value="contains" ${node.config.operator === 'contains' ? 'selected' : ''}>Mengandung teks</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">Nilai Pembanding</label>
+              <input type="text" value="${escapeHtml(node.config.value || '')}" oninput="updateNodeConfig('${node.id}', 'value', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100">
+            </div>
+          </div>
+        `;
+      } else if (node.type === 'codeNode') {
+        specificFields += `
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-300 mb-1">Skrip JavaScript</label>
+            <textarea rows="5" oninput="updateNodeConfig('${node.id}', 'code', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg p-2.5 text-xs font-mono text-emerald-300 focus:outline-none focus:border-indigo-500">${escapeHtml(node.config.code || '')}</textarea>
+          </div>
+        `;
+      } else if (node.type === 'googleSheets') {
+        specificFields += `
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-300 mb-1">Nama Tab Spreadsheet</label>
+            <input type="text" value="${escapeHtml(node.config.sheetName || '')}" oninput="updateNodeConfig('${node.id}', 'sheetName', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-300 mb-1">Kolom Tujuan (pisahkan koma)</label>
+            <input type="text" value="${escapeHtml(node.config.columns || '')}" oninput="updateNodeConfig('${node.id}', 'columns', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100">
+          </div>
+          ${node.config.operation === 'read' ? `
+          <div>
+            <label class="block text-[11px] font-semibold text-amber-300 mb-1">Data Uji (Baris Sumber)</label>
+            <textarea rows="4" oninput="updateNodeConfig('${node.id}', 'testData', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg p-2.5 text-xs font-mono text-slate-200">${escapeHtml(node.config.testData || '')}</textarea>
+          </div>` : ''}
+        `;
+      } else if (node.type === 'sendGmail') {
+        specificFields += `
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-300 mb-1">Mode Pengiriman</label>
+            <input type="text" value="${escapeHtml(node.config.mode || 'Create Draft')}" oninput="updateNodeConfig('${node.id}', 'mode', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-300 mb-1">Email Tujuan</label>
+            <input type="text" value="${escapeHtml(node.config.recipient || '')}" oninput="updateNodeConfig('${node.id}', 'recipient', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
+          </div>
+        `;
+      } else {
+        specificFields += `
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-300 mb-1">Parameter Utama</label>
+            <input type="text" value="${escapeHtml(Object.values(node.config)[0] || '')}" oninput="updateNodeConfig('${node.id}', '${Object.keys(node.config)[0] || 'value'}', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
+          </div>
+        `;
+      }
+
+      // Daftar koneksi node ini
+      const relatedEdges = state.edges.filter(e => e.from === node.id || e.to === node.id);
+      const edgesHtml = relatedEdges.length === 0
+        ? '<p class="text-[11px] text-slate-500">Belum ada koneksi.</p>'
+        : relatedEdges.map(e => {
+            const otherId = e.from === node.id ? e.to : e.from;
+            const otherNode = state.nodes.find(n => n.id === otherId);
+            const dir = e.from === node.id ? 'Ke →' : '← Dari';
+            return `
+              <div class="flex items-center justify-between bg-canvas px-2.5 py-1.5 rounded-lg border border-slate-800 text-[11px]">
+                <span class="truncate text-slate-300">${dir} <strong>${escapeHtml(otherNode?.name || otherId)}</strong></span>
+                <button onclick="removeEdge('${e.id}')" class="text-red-400 hover:text-red-300 ml-2 text-[10px]">Putus</button>
+              </div>
+            `;
+          }).join('');
+
+      body.innerHTML = `
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-300 mb-1">Nama Node</label>
+          <input type="text" value="${escapeHtml(node.name)}" oninput="updateNodeName('${node.id}', this.value)" class="w-full bg-canvas border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium text-white focus:outline-none focus:border-indigo-500">
+        </div>
+        ${specificFields}
+        <div class="pt-2 border-t border-slate-800">
+          <div class="text-[11px] font-semibold text-slate-400 mb-2">Koneksi (${relatedEdges.length})</div>
+          <div class="space-y-1.5">${edgesHtml}</div>
+        </div>
+        <div class="pt-3 border-t border-slate-800">
+          <button onclick="deleteNode('${node.id}')" class="w-full py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-xs font-semibold transition">
+            Hapus Node Ini
+          </button>
+        </div>
+      `;
+    }
+
+    function updateNodeName(id, val) {
+      const node = state.nodes.find(n => n.id === id);
+      if (node) {
+        node.name = val;
+        saveToStorage();
+        renderNodes();
+      }
+    }
+
+    function updateNodeConfig(id, key, val) {
+      const node = state.nodes.find(n => n.id === id);
+      if (node) {
+        node.config[key] = val;
+        saveToStorage();
+        renderNodes();
+      }
+    }
+
+    function deleteNode(id) {
+      state.nodes = state.nodes.filter(n => n.id !== id);
+      state.edges = state.edges.filter(e => e.from !== id && e.to !== id);
+      if (state.selectedNodeId === id) state.selectedNodeId = null;
+      saveToStorage();
+      renderAll();
+      showToast('Node dihapus');
+    }
+
+    // =========================================================================
+    // 10. MESIN EKSEKUSI WORKFLOW & INTEGRASI GEMINI API
+    // =========================================================================
+    async function callGeminiAPI(promptText, inputText) {
+      const apiKey = ""; // Disediakan otomatis oleh runtime lingkungan
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const payload = {
+        contents: [{
+          parts: [{
+            text: `${promptText}\n\nData Input:\n${inputText}\n\nPENTING: Kembalikan HANYA objek JSON valid tanpa markdown backticks.`
+          }]
+        }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.2
+        }
+      };
+
+      const delays = [1000, 2000, 4000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) throw new Error('Respon kosong');
+          const clean = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+          return { parsed: JSON.parse(clean), source: 'Gemini API (Live)' };
+        } catch (err) {
+          if (attempt < delays.length) {
+            await sleep(delays[attempt]);
+          } else {
+            // Fallback simulasi realistis agar aplikasi selalu mulus
+            return { parsed: generateRealisticFallback(promptText, inputText), source: 'Simulasi Cerdas (Fallback)' };
+          }
+        }
+      }
+    }
+
+    function generateRealisticFallback(prompt, inputText) {
+      const lowerPrompt = (prompt || '').toLowerCase();
+      const text = String(inputText || '');
+
+      if (lowerPrompt.includes('faktur') || lowerPrompt.includes('invoice')) {
+        const invMatch = text.match(/INV[-\w]+/i);
+        const totalMatch = text.match(/\$?(\d+(?:[.,]\d+)?)\s*(?:USD|IDR)?/i);
+        const vendorMatch = text.match(/Vendor:\s*(.+)/i);
+        return {
+          is_invoice: true,
+          invoice_date: '2026-12-26',
+          invoice_number: invMatch ? invMatch[0] : 'INV-2026-089',
+          vendor_name: vendorMatch ? vendorMatch[1].trim() : 'CloudScale Hosting Ltd',
+          category: 'Software & SaaS',
+          currency: text.includes('IDR') || text.includes('Rp') ? 'IDR' : 'USD',
+          total_amount: totalMatch ? Number(totalMatch[1].replace(',', '')) : 132
+        };
+      }
+      if (lowerPrompt.includes('linkedin') || lowerPrompt.includes('thread')) {
+        return {
+          linkedin_post: 'Otomasi AI dengan n8n bukan lagi masa depan—ini cara paling hemat memangkas 15 jam kerja admin tiap minggu.',
+          x_thread: '1/ Kenapa makin banyak solopreneur pindah ke n8n + Gemini AI? Karena 1 workflow bisa jadi karyawan 24 jam tanpa gaji.',
+          video_hook: 'Stop copy-paste faktur ke Excel manual! Lihat mesin AI ini membereskannya dalam 5 detik.'
+        };
+      }
+      return {
+        company: 'NovaLogix SaaS',
+        subject_line: 'Ide otomasi cepat untuk tim analitik NovaLogix',
+        icebreaker_email: 'Halo tim NovaLogix, selamat atas rilis fitur analitik gudang terbarunya! Saya melihat peluang menarik untuk mengotomatiskan pelaporan klien Anda dengan n8n.'
+      };
+    }
+
+    async function runWorkflow() {
+      if (state.isRunning) return;
+      if (state.nodes.length === 0) {
+        showToast('Kanvas masih kosong. Tambahkan node terlebih dahulu.');
+        return;
+      }
+
+      state.isRunning = true;
+      state.nodeStatuses = {};
+      state.activeEdges.clear();
+      renderNodes();
+      renderEdges();
+      clearLogs();
+      switchBottomTab('logs');
+      setRunButtonLoading(true);
+      updateExecBadge('Berjalan...', 'bg-blue-500/20 text-blue-300 border border-blue-500/30');
+
+      // Cari node awal (in-degree = 0)
+      const inDegree = {};
+      state.nodes.forEach(n => inDegree[n.id] = 0);
+      state.edges.forEach(e => { if (inDegree[e.to] !== undefined) inDegree[e.to]++; });
+      let startNodes = state.nodes.filter(n => inDegree[n.id] === 0);
+      if (startNodes.length === 0) startNodes = [state.nodes[0]];
+
+      let currentPayload = {};
+      let queue = [...startNodes];
+      const visited = new Set();
+      let stoppedEarly = false;
+
+      appendLog('info', `Memulai eksekusi workflow "${state.workflowName}"...`);
+
+      while (queue.length > 0) {
+        const node = queue.shift();
+        if (visited.has(node.id)) continue;
+        visited.add(node.id);
+
+        state.nodeStatuses[node.id] = 'running';
+        renderNodes();
+        const t0 = performance.now();
+
+        await sleep(450);
+
+        try {
+          if (['gmailTrigger', 'formTrigger', 'scheduleTrigger', 'webhookTrigger'].includes(node.type) || (node.type === 'googleSheets' && node.config.operation === 'read')) {
+            const rawInput = node.config.testData || 'Data uji standar';
+            currentPayload = { rawText: rawInput, sourceNode: node.name };
+            appendLog('success', `[${node.name}] Menerima data uji (${rawInput.length} karakter).`, Math.round(performance.now() - t0));
+            state.nodeStatuses[node.id] = 'success';
+          } else if (node.type === 'codeNode') {
+            currentPayload = { ...currentPayload, filtered: true, processedAt: new Date().toISOString().split('T')[0] };
+            appendLog('success', `[${node.name}] Skrip JavaScript selesai memfilter & membersihkan data.`, Math.round(performance.now() - t0));
+            state.nodeStatuses[node.id] = 'success';
+          } else if (node.type === 'geminiAI') {
+            appendLog('info', `[${node.name}] Mengirim prompt & data ke Gemini AI...`);
+            const inputStr = currentPayload.rawText || JSON.stringify(currentPayload);
+            const aiResult = await callGeminiAPI(node.config.prompt, inputStr);
+            currentPayload = { ...currentPayload, ...aiResult.parsed };
+            appendLog('success', `[${node.name}] Ekstraksi selesai via ${aiResult.source}: ${JSON.stringify(aiResult.parsed)}`, Math.round(performance.now() - t0));
+            state.nodeStatuses[node.id] = 'success';
+          } else if (node.type === 'ifNode') {
+            const field = node.config.field;
+            const op = node.config.operator;
+            const targetVal = String(node.config.value || '').toLowerCase();
+            const actualVal = String(currentPayload[field] ?? '').toLowerCase();
+            let passed = false;
+            if (op === 'equals') passed = actualVal === targetVal;
+            else if (op === 'not_equals') passed = actualVal !== targetVal;
+            else if (op === 'contains') passed = actualVal.includes(targetVal);
+
+            if (passed) {
+              appendLog('success', `[${node.name}] Kondisi terpenuhi (${field} = ${actualVal}). Melanjutkan alur.`, Math.round(performance.now() - t0));
+              state.nodeStatuses[node.id] = 'success';
+            } else {
+              appendLog('warn', `[${node.name}] Kondisi TIDAK terpenuhi (${field} bernilai "${actualVal}", butuh "${targetVal}"). Alur dihentikan.`, Math.round(performance.now() - t0));
+              state.nodeStatuses[node.id] = 'stopped';
+              stoppedEarly = true;
+              renderNodes();
+              continue; // Jangan lanjutkan ke node berikutnya
+            }
+          } else if (node.type === 'setNode') {
+            currentPayload = { ...currentPayload, status: 'Siap Tayang', formattedAt: new Date().toLocaleTimeString('id-ID') };
+            appendLog('success', `[${node.name}] Struktur kolom dirapikan.`, Math.round(performance.now() - t0));
+            state.nodeStatuses[node.id] = 'success';
+          } else if (node.type === 'googleSheets' || node.type === 'sendGmail' || node.type === 'googleDrive' || node.type === 'notifyNode') {
+            // Simpan baris hasil ke pratinjau tabel
+            const rowData = { ...currentPayload };
+            delete rowData.rawText;
+            delete rowData.sourceNode;
+            rowData._tujuan = node.name;
+            rowData._waktu = new Date().toLocaleTimeString('id-ID');
+            state.tableRows.unshift(rowData);
+            renderTablePreview();
+            appendLog('success', `[${node.name}] Output berhasil disimpan/dikirim. Cek tab "Pratinjau Tabel".`, Math.round(performance.now() - t0));
+            state.nodeStatuses[node.id] = 'success';
+          }
+        } catch (err) {
+          state.nodeStatuses[node.id] = 'error';
+          appendLog('error', `[${node.name}] Terjadi kesalahan: ${err.message}`);
+          renderNodes();
+          break;
+        }
+
+        renderNodes();
+
+        // Cari koneksi keluar dan animasikan garisnya
+        const outEdges = state.edges.filter(e => e.from === node.id);
+        outEdges.forEach(edge => {
+          state.activeEdges.add(edge.id);
+          const nextNode = state.nodes.find(n => n.id === edge.to);
+          if (nextNode && !visited.has(nextNode.id)) {
+            queue.push(nextNode);
+          }
+        });
+        renderEdges();
+      }
+
+      state.isRunning = false;
+      setRunButtonLoading(false);
+      if (stoppedEarly) {
+        updateExecBadge('Berhenti di IF', 'bg-amber-500/20 text-amber-300 border border-amber-500/30');
+      } else {
+        updateExecBadge('Sukses', 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30');
+        showToast('Workflow selesai dijalankan!');
+      }
+    }
+
+    function setRunButtonLoading(loading) {
+      const btn = document.getElementById('btn-run-workflow');
+      btn.disabled = loading;
+      btn.classList.toggle('opacity-70', loading);
+      btn.querySelector('span').textContent = loading ? 'Menjalankan...' : 'Jalankan Workflow';
+    }
+
+    function updateExecBadge(text, cls) {
+      const badge = document.getElementById('exec-status-badge');
+      badge.textContent = text;
+      badge.className = `ml-2 px-2 py-0.5 rounded-full text-[10px] font-semibold ${cls}`;
+    }
+
+    // =========================================================================
+    // 11. PANEL LOG & PRATINJAU TABEL GOOGLE SHEETS
+    // =========================================================================
+    function appendLog(level, msg, ms = null) {
+      const container = document.getElementById('bottom-tab-logs');
+      const time = new Date().toLocaleTimeString('id-ID', { hour12: false });
+      const colors = {
+        info: 'text-slate-300',
+        success: 'text-emerald-400',
+        warn: 'text-amber-400',
+        error: 'text-red-400'
+      };
+      const row = document.createElement('div');
+      row.className = `flex items-start gap-2 ${colors[level] || 'text-slate-300'}`;
+      row.innerHTML = `
+        <span class="text-slate-500 shrink-0">[${time}]</span>
+        <span class="flex-1 break-words">${escapeHtml(msg)}</span>
+        ${ms !== null ? `<span class="text-slate-500 shrink-0">${ms}ms</span>` : ''}
+      `;
+      container.appendChild(row);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function clearLogs() {
+      document.getElementById('bottom-tab-logs').innerHTML = '';
+    }
+
+    function renderTablePreview() {
+      const container = document.getElementById('sheets-preview-container');
+      if (state.tableRows.length === 0) {
+        container.innerHTML = '<div class="text-xs text-slate-500">Belum ada data output. Jalankan workflow hingga mencapai node akhir untuk melihat pratinjau baris Google Sheets di sini.</div>';
+        return;
+      }
+      const cols = Array.from(new Set(state.tableRows.flatMap(r => Object.keys(r))));
+      let html = `<div class="overflow-x-auto rounded-xl border border-slate-800"><table class="w-full text-left border-collapse text-xs">
+        <thead class="bg-slate-900 text-slate-300"><tr>`;
+      cols.forEach(c => {
+        html += `<th class="px-3 py-2 border-b border-slate-800 font-semibold whitespace-nowrap">${escapeHtml(c)}</th>`;
+      });
+      html += `</tr></thead><tbody class="divide-y divide-slate-800/70 bg-surface/50">`;
+      state.tableRows.forEach(row => {
+        html += `<tr class="hover:bg-slate-800/40">`;
+        cols.forEach(c => {
+          const val = row[c] !== undefined ? String(row[c]) : '-';
+          html += `<td class="px-3 py-2 text-slate-200 max-w-xs truncate" title="${escapeHtml(val)}">${escapeHtml(val)}</td>`;
+        });
+        html += `</tr>`;
+      });
+      html += `</tbody></table></div>`;
+      container.innerHTML = html;
+    }
+
+    function switchBottomTab(tab) {
+      const logsEl = document.getElementById('bottom-tab-logs');
+      const tableEl = document.getElementById('bottom-tab-table');
+      const btnLogs = document.getElementById('tab-btn-logs');
+      const btnTable = document.getElementById('tab-btn-table');
+
+      if (tab === 'logs') {
+        logsEl.classList.remove('hidden');
+        tableEl.classList.add('hidden');
+        btnLogs.className = 'px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-800 text-indigo-300';
+        btnTable.className = 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200';
+      } else {
+        logsEl.classList.add('hidden');
+        tableEl.classList.remove('hidden');
+        btnTable.className = 'px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-800 text-emerald-300';
+        btnLogs.className = 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200';
+      }
+    }
+
+    function toggleBottomDrawer() {
+      const drawer = document.getElementById('bottom-drawer');
+      drawer.classList.toggle('h-56');
+      drawer.classList.toggle('h-9');
+    }
+
+    // =========================================================================
+    // 12. EKSPOR & IMPOR JSON (KOMPATIBEL STRUKTUR N8N)
+    // =========================================================================
+    function buildN8nJson() {
+      const nodes = state.nodes.map(n => {
+        const meta = NODE_CATALOG.find(c => c.type === n.type);
+        return {
+          id: n.id,
+          name: n.name,
+          type: meta ? meta.n8nType : 'n8n-nodes-base.noOp',
+          studioType: n.type,
+          typeVersion: 1,
+          position: [n.x, n.y],
+          parameters: n.config
+        };
+      });
+
+      const connections = {};
+      state.edges.forEach(e => {
+        const fromNode = state.nodes.find(n => n.id === e.from);
+        const toNode = state.nodes.find(n => n.id === e.to);
+        if (!fromNode || !toNode) return;
+        if (!connections[fromNode.name]) connections[fromNode.name] = { main: [[]] };
+        connections[fromNode.name].main[0].push({
+          node: toNode.name,
+          type: 'main',
+          index: 0
+        });
+      });
+
+      return {
+        name: state.workflowName,
+        nodes,
+        connections,
+        settings: { executionOrder: 'v1' }
+      };
+    }
+
+    function openExportModal() {
+      const modal = document.getElementById('json-modal');
+      document.getElementById('modal-title').textContent = 'Ekspor JSON Workflow (Kompatibel n8n)';
+      document.getElementById('modal-desc').textContent = 'Salin atau unduh file .json ini untuk diimpor ke n8n atau dijual sebagai template.';
+      const textarea = document.getElementById('json-textarea');
+      textarea.readOnly = true;
+      textarea.value = JSON.stringify(buildN8nJson(), null, 2);
+
+      document.getElementById('modal-actions').innerHTML = `
+        <button onclick="closeJsonModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium">Tutup</button>
+        <button onclick="copyJsonCode()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Salin Kode</button>
+        <button onclick="downloadJsonFile()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Unduh .json</button>
+      `;
+      modal.classList.remove('hidden');
+    }
+
+    function openImportModal() {
+      const modal = document.getElementById('json-modal');
+      document.getElementById('modal-title').textContent = 'Impor JSON Workflow';
+      document.getElementById('modal-desc').textContent = 'Tempel kode JSON workflow (format n8n / Workflow Studio) di bawah ini.';
+      const textarea = document.getElementById('json-textarea');
+      textarea.readOnly = false;
+      textarea.value = '';
+      textarea.placeholder = '{ "name": "...", "nodes": [...], "connections": {...} }';
+
+      document.getElementById('modal-actions').innerHTML = `
+        <button onclick="closeJsonModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium">Batal</button>
+        <button onclick="processImportJson()" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Muat ke Kanvas</button>
+      `;
+      modal.classList.remove('hidden');
+    }
+
+    function closeJsonModal() {
+      document.getElementById('json-modal').classList.add('hidden');
+    }
+
+    function copyJsonCode() {
+      const textarea = document.getElementById('json-textarea');
+      textarea.select();
+      document.execCommand('copy');
+      showToast('Kode JSON disalin ke clipboard!');
+    }
+
+    function downloadJsonFile() {
+      const dataStr = document.getElementById('json-textarea').value;
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${state.workflowName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('File .json berhasil diunduh');
+    }
+
+    function processImportJson() {
+      try {
+        const raw = document.getElementById('json-textarea').value.trim();
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed.nodes)) throw new Error('Properti "nodes" tidak ditemukan.');
+
+        const nameToId = {};
+        const importedNodes = parsed.nodes.map((n, idx) => {
+          const id = n.id || `imp_${idx + 1}`;
+          nameToId[n.name] = id;
+          // Cocokkan tipe studio
+          let matchedType = n.studioType;
+          if (!matchedType) {
+            const byN8n = NODE_CATALOG.find(c => c.n8nType === n.type);
+            matchedType = byN8n ? byN8n.type : 'codeNode';
+          }
+          return {
+            id,
+            type: matchedType,
+            name: n.name || `Node ${idx + 1}`,
+            x: Array.isArray(n.position) ? n.position[0] : 80 + idx * 250,
+            y: Array.isArray(n.position) ? n.position[1] : 150,
+            config: n.parameters || {}
+          };
+        });
+
+        const importedEdges = [];
+        if (parsed.connections && typeof parsed.connections === 'object') {
+          Object.entries(parsed.connections).forEach(([fromName, connObj]) => {
+            const fromId = nameToId[fromName];
+            const mainArr = connObj?.main?.[0] || [];
+            mainArr.forEach((target, i) => {
+              const toId = nameToId[target.node];
+              if (fromId && toId) {
+                importedEdges.push({ id: `ie_${fromId}_${toId}_${i}`, from: fromId, to: toId });
+              }
+            });
+          });
+        }
+
+        state.workflowName = parsed.name || 'Workflow Impor';
+        state.activeTemplate = '';
+        state.nodes = importedNodes;
+        state.edges = importedEdges;
+        state.selectedNodeId = importedNodes[0]?.id || null;
+        state.nodeStatuses = {};
+        state.activeEdges.clear();
+        updateHeaderInfo();
+        saveToStorage();
+        renderAll();
+        closeJsonModal();
+        showToast(`Berhasil mengimpor ${importedNodes.length} node!`);
+      } catch (err) {
+        showToast(`JSON tidak valid: ${err.message}`);
+      }
+    }
+
+    // =========================================================================
+    // 13. UTILITAS & MODAL KONFIRMASI
+    // =========================================================================
+    function clearCanvasPrompt() {
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+    }
+    function confirmClearCanvas() {
+      state.nodes = [];
+      state.edges = [];
+      state.selectedNodeId = null;
+      state.activeTemplate = '';
+      state.workflowName = 'Workflow Baru';
+      saveToStorage();
+      updateHeaderInfo();
+      renderAll();
+      closeConfirmModal();
+      showToast('Kanvas dibersihkan');
+    }
+
+    function toggleMobilePanel(side, forceState = null) {
+      const el = side === 'left' ? document.getElementById('left-palette') : document.getElementById('right-config');
+      const hiddenClass = side === 'left' ? '-translate-x-full' : 'translate-x-full';
+      if (forceState === false) el.classList.add(hiddenClass);
+      else el.classList.toggle(hiddenClass);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        t.classList.add('translate-y-20', 'opacity-0');
+      }, 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function sleep(ms) {
+      return new Promise(r => setTimeout(r, ms));
+    }
+
+    // Jalankan saat halaman siap
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
